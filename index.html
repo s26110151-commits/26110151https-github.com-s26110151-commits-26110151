@@ -1,17 +1,4 @@
 <!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8">
-    <link rel="stylesheet" href="./style.css">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pen</title>
-  </head>
-  <body>
-
-    <script src="./script.js"></script>
-  </body>
-</html>
-<!DOCTYPE html>
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
@@ -39,6 +26,7 @@
       --btn-cyan-grad: linear-gradient(180deg, #80ffff 0%, #00b3cc 100%);
       --btn-lime-grad: linear-gradient(180deg, #b3ff80 0%, #28cc00 100%);
       --btn-yellow-grad: linear-gradient(180deg, #ffff80 0%, #e6c300 100%);
+      --btn-purple-grad: linear-gradient(180deg, #d980ff 0%, #8a00e6 100%);
       --locked-grad: linear-gradient(180deg, #4a4a5a 0%, #2a2a35 100%);
       --border-outer: #ff007f;
       --text-glow: 0 0 10px rgba(255, 0, 127, 0.8), 0 0 20px rgba(0, 240, 255, 0.6);
@@ -228,12 +216,11 @@
        ========================================== */
     .menu-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr); /* 電腦版 4x4 */
+      grid-template-columns: repeat(4, 1fr);
       gap: 15px;
       padding: 10px;
     }
 
-    /* 通用按鈕基底 */
     .quest-btn {
       position: relative;
       display: flex;
@@ -251,7 +238,6 @@
       outline: none;
     }
 
-    /* 數字編號標籤 */
     .quest-num {
       position: absolute;
       top: 4px;
@@ -293,7 +279,7 @@
       color: #082900;
     }
 
-    /* Week 5 樣式 (新增) */
+    /* Week 5 樣式 */
     .quest-btn.unlocked:nth-child(5) {
       background: var(--btn-yellow-grad);
       box-shadow: 
@@ -301,6 +287,16 @@
         3px 3px 0px #000,
         0 0 10px rgba(255, 240, 0, 0.5);
       color: #2b2200;
+    }
+
+    /* Week 6 樣式 (新增) */
+    .quest-btn.unlocked:nth-child(6) {
+      background: var(--btn-purple-grad);
+      box-shadow: 
+        inset 0 2px 0 rgba(255,255,255,0.6),
+        3px 3px 0px #000,
+        0 0 10px rgba(217, 128, 255, 0.5);
+      color: #fff;
     }
 
     .quest-btn.unlocked .quest-title {
@@ -316,7 +312,6 @@
       text-shadow: none;
     }
 
-    /* ✨ 酷炫 Hover 動畫效果 ✨ */
     .quest-btn.unlocked:hover {
       transform: translateY(-4px) scale(1.05);
       box-shadow: 
@@ -331,7 +326,6 @@
       box-shadow: 1px 1px 0px #000;
     }
 
-    /* Glitch 震動微效果 */
     @keyframes glitch {
       0% { transform: translateY(-4px) scale(1.05) skew(0deg); }
       50% { transform: translateY(-4px) scale(1.05) skew(1deg); }
@@ -416,7 +410,7 @@
         <img class="avatar-img" src="https://i.postimg.cc/vBWbB1pj/zhao-yi.jpg" alt="User Avatar">
       </div>
       <h1 class="user-name">PLAYER_1</h1>
-      <div class="user-status">PROGRESS: <span>5 / 16</span> UNLOCKED</div>
+      <div class="user-status">PROGRESS: <span>6 / 16</span> UNLOCKED</div>
     </div>
 
     <!-- 2. 下方 16 個關卡按鈕網格 -->
@@ -452,8 +446,13 @@
         <span class="quest-title">Week 5<br>作業 5</span>
       </a>
 
-      <!-- 按鈕 6 ~ 16 (未解鎖) -->
-      <div class="quest-btn locked"><span class="quest-num">06</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
+      <!-- 按鈕 6 (已解鎖 - 作業 6) -->
+      <a href="w6/index.html" class="quest-btn unlocked">
+        <span class="quest-num">06</span>
+        <span class="quest-title">Week 6<br>作業 6</span>
+      </a>
+
+      <!-- 按鈕 7 ~ 16 (未解鎖) -->
       <div class="quest-btn locked"><span class="quest-num">07</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
       <div class="quest-btn locked"><span class="quest-num">08</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
       <div class="quest-btn locked"><span class="quest-num">09</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
