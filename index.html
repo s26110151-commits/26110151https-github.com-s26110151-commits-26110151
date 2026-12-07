@@ -157,7 +157,6 @@
       margin-bottom: 15px;
     }
 
-    /* 閃光邊框與旋轉金屬圈 */
     .avatar-wrapper::before {
       content: '';
       position: absolute;
@@ -247,7 +246,7 @@
       opacity: 0.8;
     }
 
-    /* --- 已解鎖按鈕 (Unlocked Buttons) --- */
+    /* --- 已解鎖按鈕 (循環配色) --- */
     .quest-btn.unlocked {
       background: var(--btn-grad);
       border: 2px solid #fff;
@@ -259,43 +258,27 @@
       cursor: pointer;
     }
 
-    /* Week 2 樣式 */
-    .quest-btn.unlocked:nth-child(2) {
+    .quest-btn.unlocked:nth-child(5n+2) {
       background: var(--btn-cyan-grad);
-      box-shadow: 
-        inset 0 2px 0 rgba(255,255,255,0.6),
-        3px 3px 0px #000,
-        0 0 10px rgba(0, 240, 255, 0.5);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.6), 3px 3px 0px #000, 0 0 10px rgba(0, 240, 255, 0.5);
       color: #002b36;
     }
 
-    /* Week 4 樣式 */
-    .quest-btn.unlocked:nth-child(4) {
+    .quest-btn.unlocked:nth-child(5n+4) {
       background: var(--btn-lime-grad);
-      box-shadow: 
-        inset 0 2px 0 rgba(255,255,255,0.6),
-        3px 3px 0px #000,
-        0 0 10px rgba(57, 255, 20, 0.5);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.6), 3px 3px 0px #000, 0 0 10px rgba(57, 255, 20, 0.5);
       color: #082900;
     }
 
-    /* Week 5 樣式 */
-    .quest-btn.unlocked:nth-child(5) {
+    .quest-btn.unlocked:nth-child(5n+5) {
       background: var(--btn-yellow-grad);
-      box-shadow: 
-        inset 0 2px 0 rgba(255,255,255,0.6),
-        3px 3px 0px #000,
-        0 0 10px rgba(255, 240, 0, 0.5);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.6), 3px 3px 0px #000, 0 0 10px rgba(255, 240, 0, 0.5);
       color: #2b2200;
     }
 
-    /* Week 6 樣式 (新增) */
-    .quest-btn.unlocked:nth-child(6) {
+    .quest-btn.unlocked:nth-child(5n+1):not(:first-child) {
       background: var(--btn-purple-grad);
-      box-shadow: 
-        inset 0 2px 0 rgba(255,255,255,0.6),
-        3px 3px 0px #000,
-        0 0 10px rgba(217, 128, 255, 0.5);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.6), 3px 3px 0px #000, 0 0 10px rgba(217, 128, 255, 0.5);
       color: #fff;
     }
 
@@ -306,9 +289,9 @@
       text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
     }
 
-    .quest-btn.unlocked:nth-child(2) .quest-title,
-    .quest-btn.unlocked:nth-child(4) .quest-title,
-    .quest-btn.unlocked:nth-child(5) .quest-title {
+    .quest-btn.unlocked:nth-child(5n+2) .quest-title,
+    .quest-btn.unlocked:nth-child(5n+4) .quest-title,
+    .quest-btn.unlocked:nth-child(5n+5) .quest-title {
       text-shadow: none;
     }
 
@@ -410,50 +393,41 @@
         <img class="avatar-img" src="https://i.postimg.cc/vBWbB1pj/zhao-yi.jpg" alt="User Avatar">
       </div>
       <h1 class="user-name">PLAYER_1</h1>
-      <div class="user-status">PROGRESS: <span>6 / 16</span> UNLOCKED</div>
+      <div class="user-status">PROGRESS: <span>7 / 16</span> UNLOCKED</div>
     </div>
 
     <!-- 2. 下方 16 個關卡按鈕網格 -->
     <div class="menu-grid">
-      
-      <!-- 按鈕 1 (已解鎖) -->
       <a href="w1/index.html" class="quest-btn unlocked">
         <span class="quest-num">01</span>
         <span class="quest-title">Week 1<br>數位名片</span>
       </a>
-
-      <!-- 按鈕 2 (已解鎖) -->
       <a href="w2/index.html" class="quest-btn unlocked">
         <span class="quest-num">02</span>
         <span class="quest-title">Week 2<br>今天吃甚麼?</span>
       </a>
-
-      <!-- 按鈕 3 (已解鎖) -->
       <a href="w3/index.html" class="quest-btn unlocked">
         <span class="quest-num">03</span>
         <span class="quest-title">Week 3<br>迷因生產器</span>
       </a>
-
-      <!-- 按鈕 4 (已解鎖 - 動態留言板) -->
       <a href="w4/index.html" class="quest-btn unlocked">
         <span class="quest-num">04</span>
         <span class="quest-title">Week 4<br>動態留言板</span>
       </a>
-
-      <!-- 按鈕 5 (已解鎖 - 作業 5) -->
       <a href="w5/index.html" class="quest-btn unlocked">
         <span class="quest-num">05</span>
         <span class="quest-title">Week 5<br>作業 5</span>
       </a>
-
-      <!-- 按鈕 6 (已解鎖 - 作業 6) -->
       <a href="w6/index.html" class="quest-btn unlocked">
         <span class="quest-num">06</span>
         <span class="quest-title">Week 6<br>作業 6</span>
       </a>
+      <a href="w7/index.html" class="quest-btn unlocked">
+        <span class="quest-num">07</span>
+        <span class="quest-title">Week 7<br>作業 7</span>
+      </a>
 
-      <!-- 按鈕 7 ~ 16 (未解鎖) -->
-      <div class="quest-btn locked"><span class="quest-num">07</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
+      <!-- 按鈕 8 ~ 16 (未解鎖) -->
       <div class="quest-btn locked"><span class="quest-num">08</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
       <div class="quest-btn locked"><span class="quest-num">09</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
       <div class="quest-btn locked"><span class="quest-num">10</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
@@ -463,10 +437,13 @@
       <div class="quest-btn locked"><span class="quest-num">14</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
       <div class="quest-btn locked"><span class="quest-num">15</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
       <div class="quest-btn locked"><span class="quest-num">16</span><span class="lock-icon">🔒</span><span class="quest-title">LOCKED</span></div>
-
     </div>
 
   </div>
 
 </body>
 </html>
+      
+ 
+    
+     
