@@ -148,3 +148,2259 @@
       text-align: center;
       margin-bottom: 25px;
       padding: 0
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>慢旅行多人共編行程規劃器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            linen: '#FAF7F2',
+            sand: '#F2ECE1',
+            oat: '#E7DEC8',
+            moss: '#4F6D58',
+            mossLight: '#E8F0EA',
+            terracotta: '#C87D55',
+            terracottaLight: '#FBECE4',
+            ink: '#2D2A26',
+            muted: '#6E675F',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #FAF7F2;
+      color: #2D2A26;
+      font-family: 'Noto Sans TC', 'Inter', system-ui, sans-serif;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F2ECE1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D5C9B1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #B9AA8E;
+    }
+
+    .code-input {
+      letter-spacing: 0.28em;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-linen text-ink antialiased selection:bg-moss/20 selection:text-ink">
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <script type="module">
+    /**
+     * 慢旅行多人共編行程規劃器（單檔完整版）
+     * - 支援多人輸入 6 碼房間代碼加入（預設上限 6 人，建立房間時可調整 2～10 人）。
+     * - 支援同暱稱或同 Session 重連恢復席位，並顯示色票標籤與旅伴建立／更新紀錄。
+     * - 支援 BroadcastChannel + localStorage 跨分頁即時同步，並預留 OPTIONAL_FIREBASE_CONFIG。
+     * - 行程包含開始時間、結束時間、地點名稱、交通工具、慢旅備註／留白提醒，並提供「留白時段／喝咖啡放空」一鍵插入與 JSON 匯出／匯入。
+     */
+
+    const OPTIONAL_FIREBASE_CONFIG = null;
+
+    const DEFAULT_MAX_MEMBERS = 6;
+    const MIN_ALLOWED_MEMBERS = 2;
+    const MAX_ALLOWED_MEMBERS = 10;
+    const STORAGE_ROOMS_KEY = 'slow_travel_multi_rooms_v2';
+    const STORAGE_SESSION_KEY = 'slow_travel_multi_session_v2';
+    const CHANNEL_NAME = 'slow_travel_multi_sync_channel_v2';
+
+    const SAFE_CODE_CHARS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+
+    const MEMBER_THEMES = [
+      { label: '苔綠', badge: 'bg-moss text-white', ring: 'border-moss/40 bg-mossLight/60', dot: 'bg-moss' },
+      { label: '陶土', badge: 'bg-terracotta text-white', ring: 'border-terracotta/40 bg-terracottaLight/70', dot: 'bg-terracotta' },
+      { label: '湖藍', badge: 'bg-[#5B7B8C] text-white', ring: 'border-[#5B7B8C]/40 bg-[#EAF1F5]', dot: 'bg-[#5B7B8C]' },
+      { label: '暖棕', badge: 'bg-[#8C6D46] text-white', ring: 'border-[#8C6D46]/40 bg-[#F5EFE6]', dot: 'bg-[#8C6D46]' },
+      { label: '橄欖', badge: 'bg-[#6B7F4E] text-white', ring: 'border-[#6B7F4E]/40 bg-[#EFF3E8]', dot: 'bg-[#6B7F4E]' },
+      { label: '暮紫', badge: 'bg-[#7A6885] text-white', ring: 'border-[#7A6885]/40 bg-[#F2EEF5]', dot: 'bg-[#7A6885]' },
+      { label: '海鹽', badge: 'bg-[#4E7C78] text-white', ring: 'border-[#4E7C78]/40 bg-[#EBF3F2]', dot: 'bg-[#4E7C78]' },
+      { label: '琥珀', badge: 'bg-[#B37A37] text-white', ring: 'border-[#B37A37]/40 bg-[#F9F0E3]', dot: 'bg-[#B37A37]' },
+      { label: '磚紅', badge: 'bg-[#A65A4E] text-white', ring: 'border-[#A65A4E]/40 bg-[#F7ECEA]', dot: 'bg-[#A65A4E]' },
+      { label: '岩灰', badge: 'bg-[#65625D] text-white', ring: 'border-[#65625D]/40 bg-[#EFECE8]', dot: 'bg-[#65625D]' },
+    ];
+
+    const TRANSPORT_OPTIONS = [
+      {
+        id: 'walk',
+        label: '步行',
+        icon: '🚶',
+        paceNote: '適合巷弄散步、老街漫遊與隨走隨停，順便留意路邊花草與光影。',
+        suggestedGapMin: 30,
+      },
+      {
+        id: 'rail_metro',
+        label: '捷運 / 火車',
+        icon: '🚆',
+        paceNote: '適合看窗外風景與放空思緒，不用盯著路況，建議提早 15～20 分鐘到站。',
+        suggestedGapMin: 45,
+      },
+      {
+        id: 'bus_coach',
+        label: '公車 / 客運',
+        icon: '🚌',
+        paceNote: '節奏從容的日常移動，留一點候車與轉乘餘裕，累了就在窗邊瞇一下。',
+        suggestedGapMin: 45,
+      },
+      {
+        id: 'car',
+        label: '開車 / 自駕',
+        icon: '🚗',
+        paceNote: '點對點彈性自在，記得預留找車位、加油與中途喝杯茶休息的緩衝時間。',
+        suggestedGapMin: 45,
+      },
+      {
+        id: 'bike_scooter',
+        label: '騎單車 / 機車',
+        icon: '🚲',
+        paceNote: '迎著微風自在騎行，注意防曬補水與陰涼處停靠，不趕路才安全。',
+        suggestedGapMin: 35,
+      },
+      {
+        id: 'ferry',
+        label: '渡輪 / 慢船',
+        icon: '⛴️',
+        paceNote: '海風吹拂的慢速航行，適合把手機收起來看看海面波光與遠方島嶼。',
+        suggestedGapMin: 45,
+      },
+    ];
+
+    function generateRoomCode(length = 6) {
+      let code = '';
+      const array = new Uint32Array(length);
+      crypto.getRandomValues(array);
+      for (let i = 0; i < length; i++) {
+        code += SAFE_CODE_CHARS[array[i] % SAFE_CODE_CHARS.length];
+      }
+      return code;
+    }
+
+    function normalizeCode(input = '') {
+      return input
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 6);
+    }
+
+    function normalizeNameKey(name = '') {
+      return name.trim().toLowerCase();
+    }
+
+    function escapeHtml(str = '') {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getTransportMeta(transportId) {
+      return TRANSPORT_OPTIONS.find((t) => t.id === transportId) || TRANSPORT_OPTIONS[0];
+    }
+
+    function clampMaxMembers(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return DEFAULT_MAX_MEMBERS;
+      return Math.min(MAX_ALLOWED_MEMBERS, Math.max(MIN_ALLOWED_MEMBERS, Math.round(n)));
+    }
+
+    function formatMinutesDuration(mins) {
+      const n = Math.max(0, Number(mins) || 0);
+      const h = Math.floor(n / 60);
+      const m = n % 60;
+      if (h > 0 && m > 0) return `${h} 小時 ${m} 分鐘`;
+      if (h > 0) return `${h} 小時`;
+      return `${m} 分鐘`;
+    }
+
+    function parseTimeToMinutes(timeStr = '10:00') {
+      const match = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr).trim());
+      if (!match) return 10 * 60;
+      const h = Math.min(23, Math.max(0, parseInt(match[1], 10)));
+      const m = Math.min(59, Math.max(0, parseInt(match[2], 10)));
+      return h * 60 + m;
+    }
+
+    function formatMinutesToHHMM(totalMins) {
+      const wrapped = ((totalMins % (24 * 60)) + (24 * 60)) % (24 * 60);
+      const h = String(Math.floor(wrapped / 60)).padStart(2, '0');
+      const m = String(wrapped % 60).padStart(2, '0');
+      return `${h}:${m}`;
+    }
+
+    function calcItemSpanMinutes(startTime, endTime) {
+      const s = parseTimeToMinutes(startTime);
+      let e = parseTimeToMinutes(endTime);
+      if (e <= s) e += 24 * 60;
+      return Math.max(15, e - s);
+    }
+
+    function createDefaultDays() {
+      return [
+        {
+          id: 'day-1',
+          label: 'Day 1',
+          title: '港灣微風與老街慢散步',
+          dateHint: '第一天・不趕車的暖身日',
+          items: [
+            {
+              id: 'item-101',
+              startTime: '10:00',
+              endTime: '12:00',
+              place: '鹽埕老街巷弄與獨立咖啡館',
+              transport: 'rail_metro',
+              note: '搭捷運慢慢走出來，先喝一杯手沖咖啡、聊聊天，留白讓大家進入旅行節奏。',
+              isLeisureBuffer: false,
+              createdBy: '旅伴 A',
+              updatedBy: '旅伴 A',
+            },
+            {
+              id: 'item-102',
+              startTime: '13:15',
+              endTime: '15:30',
+              place: '駁二藝術特區＆大港橋散步',
+              transport: 'walk',
+              note: '挑一間喜歡的展場或書店坐一會兒，等海風吹涼再走上大港橋看風景。',
+              isLeisureBuffer: false,
+              createdBy: '旅伴 A',
+              updatedBy: '旅伴 A',
+            },
+            {
+              id: 'item-103',
+              startTime: '16:30',
+              endTime: '18:30',
+              place: '留白時段／夕陽堤防喝咖啡放空',
+              transport: 'ferry',
+              note: '不趕打卡點，坐著看海浪與夕陽光影變化，想聊天或發呆都可以。',
+              isLeisureBuffer: true,
+              createdBy: '旅伴 A',
+              updatedBy: '旅伴 A',
+            },
+          ],
+        },
+        {
+          id: 'day-2',
+          label: 'Day 2',
+          title: '山城茶香與田野留白日',
+          dateHint: '第二天・深呼吸放空日',
+          items: [
+            {
+              id: 'item-201',
+              startTime: '10:30',
+              endTime: '13:00',
+              place: '美濃菸樓聚落與客家慢食午餐',
+              transport: 'car',
+              note: '上午晚一點出門，在樹蔭下騎單車或散步，午餐吃碗粄條慢慢聊。',
+              isLeisureBuffer: false,
+              createdBy: '旅伴 A',
+              updatedBy: '旅伴 A',
+            },
+            {
+              id: 'item-202',
+              startTime: '14:30',
+              endTime: '17:00',
+              place: '山林茶席／景觀咖啡留白時光',
+              transport: 'walk',
+              note: '這段時間沒有固定行程，可以寫明信片、看書或討論隔天想去的地方。',
+              isLeisureBuffer: true,
+              createdBy: '旅伴 A',
+              updatedBy: '旅伴 A',
+            },
+          ],
+        },
+      ];
+    }
+
+    function createBlankDays() {
+      return [
+        {
+          id: 'day-1',
+          label: 'Day 1',
+          title: '第一天・悠閒啟程',
+          dateHint: '建議每天安排 2～3 個核心行程，相鄰間隔 45 分鐘以上',
+          items: [],
+        },
+        {
+          id: 'day-2',
+          label: 'Day 2',
+          title: '第二天・慢步調探索',
+          dateHint: '行程之間記得留白休息',
+          items: [],
+        },
+      ];
+    }
+
+    // =========================================================================
+    // 4. 同步引擎（Firebase Firestore 優先 + BroadcastChannel / localStorage 備援）
+    // =========================================================================
+    class SyncEngine {
+      constructor() {
+        this.mode = 'local'; // 'firebase' | 'local'
+        this.modeLabel = '本機多開分頁同步（BroadcastChannel + 儲存）';
+        this.db = null;
+        this.firestoreMod = null;
+        this.channel = null;
+        this.roomListeners = new Map(); // code -> Set<callback>
+        this.unsubFirestore = new Map(); // code -> unsubscribe fn
+
+        if ('BroadcastChannel' in window) {
+          this.channel = new BroadcastChannel(CHANNEL_NAME);
+          this.channel.onmessage = (event) => {
+            const msg = event.data;
+            if (!msg || !msg.code) return;
+            if (msg.type === 'ROOM_UPDATED' && msg.room) {
+              this._saveLocalRoom(msg.room);
+              this._notifyRoomListeners(msg.code, msg.room);
+            }
+          };
+        }
+
+        window.addEventListener('storage', (e) => {
+          if (e.key === STORAGE_ROOMS_KEY && e.newValue) {
+            try {
+              const roomsMap = JSON.parse(e.newValue);
+              this.roomListeners.forEach((callbacks, code) => {
+                if (roomsMap[code]) {
+                  callbacks.forEach((cb) => cb(roomsMap[code]));
+                }
+              });
+            } catch (_) {
+              // 忽略損壞的儲存資料
+            }
+          }
+        });
+      }
+
+      async init() {
+        const hasValidConfig =
+          OPTIONAL_FIREBASE_CONFIG &&
+          typeof OPTIONAL_FIREBASE_CONFIG === 'object' &&
+          Boolean(OPTIONAL_FIREBASE_CONFIG.apiKey) &&
+          Boolean(OPTIONAL_FIREBASE_CONFIG.projectId);
+
+        if (!hasValidConfig) {
+          this.mode = 'local';
+          this.modeLabel = '本機跨分頁即時同步（可開 4 個分頁輸入同代碼測試）';
+          return;
+        }
+
+        try {
+          const [{ initializeApp }, authMod, fsMod] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'),
+          ]);
+          const app = initializeApp(OPTIONAL_FIREBASE_CONFIG);
+          const auth = authMod.getAuth(app);
+          await authMod.signInAnonymously(auth);
+          this.db = fsMod.getFirestore(app);
+          this.firestoreMod = fsMod;
+          this.mode = 'firebase';
+          this.modeLabel = 'Firebase 雲端即時同步';
+        } catch (err) {
+          console.warn('Firebase 初始化失敗，自動切換為本機跨分頁同步：', err);
+          this.mode = 'local';
+          this.modeLabel = '本機跨分頁即時同步（Firebase 未連線自動備援）';
+        }
+      }
+
+      _readLocalRooms() {
+        try {
+          const raw = localStorage.getItem(STORAGE_ROOMS_KEY);
+          return raw ? JSON.parse(raw) : {};
+        } catch (_) {
+          return {};
+        }
+      }
+
+      _saveLocalRoom(room) {
+        const rooms = this._readLocalRooms();
+        rooms[room.code] = room;
+        try {
+          localStorage.setItem(STORAGE_ROOMS_KEY, JSON.stringify(rooms));
+        } catch (_) {
+          // 忽略配額錯誤
+        }
+      }
+
+      _notifyRoomListeners(code, room) {
+        const set = this.roomListeners.get(code);
+        if (!set) return;
+        set.forEach((cb) => cb(room));
+      }
+
+      async getRoom(code) {
+        const cleanCode = normalizeCode(code);
+        if (!cleanCode) return null;
+
+        if (this.mode === 'firebase' && this.db && this.firestoreMod) {
+          const { doc, getDoc } = this.firestoreMod;
+          const ref = doc(this.db, 'slow_travel_rooms_v2', cleanCode);
+          const snap = await getDoc(ref);
+          if (!snap.exists()) return null;
+          return snap.data();
+        }
+
+        const rooms = this._readLocalRooms();
+        return rooms[cleanCode] || null;
+      }
+
+      async saveRoom(room) {
+        const cleanRoom = {
+          ...room,
+          code: normalizeCode(room.code),
+          maxMembers: clampMaxMembers(room.maxMembers),
+          updatedAt: new Date().toISOString(),
+        };
+
+        this._saveLocalRoom(cleanRoom);
+        this._notifyRoomListeners(cleanRoom.code, cleanRoom);
+
+        if (this.channel) {
+          this.channel.postMessage({
+            type: 'ROOM_UPDATED',
+            code: cleanRoom.code,
+            room: cleanRoom,
+          });
+        }
+
+        if (this.mode === 'firebase' && this.db && this.firestoreMod) {
+          const { doc, setDoc } = this.firestoreMod;
+          const ref = doc(this.db, 'slow_travel_rooms_v2', cleanRoom.code);
+          await setDoc(ref, cleanRoom, { merge: false });
+        }
+
+        return cleanRoom;
+      }
+
+      subscribeRoom(code, callback) {
+        const cleanCode = normalizeCode(code);
+        if (!this.roomListeners.has(cleanCode)) {
+          this.roomListeners.set(cleanCode, new Set());
+        }
+        this.roomListeners.get(cleanCode).add(callback);
+
+        const localRoom = this._readLocalRooms()[cleanCode];
+        if (localRoom) {
+          callback(localRoom);
+        }
+
+        if (this.mode === 'firebase' && this.db && this.firestoreMod && !this.unsubFirestore.has(cleanCode)) {
+          const { doc, onSnapshot } = this.firestoreMod;
+          const ref = doc(this.db, 'slow_travel_rooms_v2', cleanCode);
+          const unsub = onSnapshot(ref, (snap) => {
+            if (snap.exists()) {
+              const data = snap.data();
+              this._saveLocalRoom(data);
+              this._notifyRoomListeners(cleanCode, data);
+            }
+          });
+          this.unsubFirestore.set(cleanCode, unsub);
+        }
+
+        return () => {
+          const set = this.roomListeners.get(cleanCode);
+          if (set) {
+            set.delete(callback);
+            if (set.size === 0) {
+              this.roomListeners.delete(cleanCode);
+              const unsub = this.unsubFirestore.get(cleanCode);
+              if (unsub) {
+                unsub();
+                this.unsubFirestore.delete(cleanCode);
+              }
+            }
+          }
+        };
+      }
+    }
+
+    const syncEngine = new SyncEngine();
+
+    const state = {
+      ready: false,
+      currentUser: {
+        id: '',
+        name: '',
+      },
+      currentRoomCode: null,
+      room: null,
+      activeDayIndex: 0,
+      lobby: {
+        createName: '',
+        createTripTitle: '山海慢旅・不趕不急共編',
+        createMaxMembers: DEFAULT_MAX_MEMBERS,
+        createGapMin: 45,
+        joinCode: '',
+        joinName: '',
+        error: '',
+        busy: false,
+      },
+      editor: {
+        startTime: '10:00',
+        endTime: '12:00',
+        place: '',
+        transport: 'walk',
+        note: '',
+        isLeisureBuffer: false,
+        editingItemId: null,
+      },
+      toast: '',
+      unsubscribeRoom: null,
+    };
+
+    function showToast(message) {
+      state.toast = message;
+      render();
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        state.toast = '';
+        render();
+      }, 3200);
+    }
+
+    function loadOrCreateSessionUser() {
+      try {
+        const raw = sessionStorage.getItem(STORAGE_SESSION_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.id) {
+            state.currentUser = {
+              id: parsed.id,
+              name: parsed.name || '',
+            };
+            return;
+          }
+        }
+      } catch (_) {
+        // 忽略錯誤
+      }
+
+      const generatedId = 'u_' + crypto.randomUUID().slice(0, 8);
+      state.currentUser = { id: generatedId, name: '' };
+      saveSessionUser();
+    }
+
+    function saveSessionUser() {
+      try {
+        sessionStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(state.currentUser));
+      } catch (_) {
+        // 忽略錯誤
+      }
+    }
+
+    async function attachUserToRoom(room, desiredName, desiredId) {
+      const maxMembers = clampMaxMembers(room.maxMembers);
+      const cleanName = (desiredName || '').trim() || `旅伴 ${room.members.length + 1}`;
+      const cleanId = (desiredId || '').trim() || state.currentUser.id;
+      const members = Array.isArray(room.members) ? [...room.members] : [];
+
+      let existingIndex = members.findIndex((m) => m.id === cleanId);
+      if (existingIndex === -1) {
+        const targetKey = normalizeNameKey(cleanName);
+        existingIndex = members.findIndex((m) => normalizeNameKey(m.name) === targetKey);
+      }
+
+      if (existingIndex !== -1) {
+        const existingMember = members[existingIndex];
+        members[existingIndex] = {
+          ...existingMember,
+          name: cleanName,
+          online: true,
+          lastSeenAt: new Date().toISOString(),
+        };
+        state.currentUser = { id: existingMember.id, name: cleanName };
+        saveSessionUser();
+
+        const updatedRoom = { ...room, maxMembers, members };
+        await syncEngine.saveRoom(updatedRoom);
+        return { ok: true, room: updatedRoom, rejoined: true };
+      }
+
+      if (members.length >= maxMembers) {
+        return {
+          ok: false,
+          error: `房間席位已滿（${maxMembers}/${maxMembers}），目前旅伴名額已額滿，無法再加入。`,
+        };
+      }
+
+      const seatIndex = members.length;
+      const newMember = {
+        id: cleanId,
+        name: cleanName,
+        role: members.length === 0 ? 'host' : 'member',
+        seatIndex,
+        online: true,
+        joinedAt: new Date().toISOString(),
+        lastSeenAt: new Date().toISOString(),
+      };
+
+      members.push(newMember);
+      state.currentUser = { id: cleanId, name: cleanName };
+      saveSessionUser();
+
+      const updatedRoom = { ...room, maxMembers, members };
+      await syncEngine.saveRoom(updatedRoom);
+      return { ok: true, room: updatedRoom, rejoined: false };
+    }
+
+    async function handleCreateRoom(e) {
+      e.preventDefault();
+      state.lobby.error = '';
+
+      const hostName = (state.lobby.createName || '').trim() || '旅伴 1';
+      const tripTitle = (state.lobby.createTripTitle || '').trim() || '慢旅行多人共編行程';
+      const maxMembers = clampMaxMembers(state.lobby.createMaxMembers);
+      const minGapMin = Math.min(180, Math.max(15, Number(state.lobby.createGapMin) || 45));
+
+      state.lobby.busy = true;
+      render();
+
+      try {
+        let code = generateRoomCode(6);
+        let existing = await syncEngine.getRoom(code);
+        let guard = 0;
+        while (existing && guard < 10) {
+          code = generateRoomCode(6);
+          existing = await syncEngine.getRoom(code);
+          guard++;
+        }
+
+        const userId = state.currentUser.id || ('u_' + crypto.randomUUID().slice(0, 8));
+        state.currentUser = { id: userId, name: hostName };
+        saveSessionUser();
+
+        const newRoom = {
+          code,
+          tripTitle,
+          slowPaceMode: true,
+          maxMembers,
+          minGapMinutes: minGapMin,
+          createdAt: new Date().toISOString(),
+          members: [
+            {
+              id: userId,
+              name: hostName,
+              role: 'host',
+              seatIndex: 0,
+              online: true,
+              joinedAt: new Date().toISOString(),
+              lastSeenAt: new Date().toISOString(),
+            },
+          ],
+          days: createDefaultDays(),
+        };
+
+        await syncEngine.saveRoom(newRoom);
+        enterRoom(code);
+        showToast(`已建立房間 ${code}（上限 ${maxMembers} 人），快分享代碼給旅伴吧！`);
+      } catch (err) {
+        console.error(err);
+        state.lobby.error = '建立房間時發生問題，請再試一次。';
+      } finally {
+        state.lobby.busy = false;
+        render();
+      }
+    }
+
+    async function handleJoinRoom(e) {
+      e.preventDefault();
+      state.lobby.error = '';
+
+      const cleanCode = normalizeCode(state.lobby.joinCode);
+      const joinName = (state.lobby.joinName || '').trim();
+
+      if (cleanCode.length !== 6) {
+        state.lobby.error = '請輸入完整的 6 碼房間代碼（例如：K8M3P9）。';
+        render();
+        return;
+      }
+
+      if (!joinName) {
+        state.lobby.error = '請先輸入你的旅伴暱稱，方便大家辨識席位。';
+        render();
+        return;
+      }
+
+      state.lobby.busy = true;
+      render();
+
+      try {
+        const targetRoom = await syncEngine.getRoom(cleanCode);
+        if (!targetRoom) {
+          state.lobby.error = `找不到代碼「${cleanCode}」的房間，請確認代碼是否正確或已建立。`;
+          state.lobby.busy = false;
+          render();
+          return;
+        }
+
+        const maxMembers = clampMaxMembers(targetRoom.maxMembers);
+        const result = await attachUserToRoom(targetRoom, joinName, state.currentUser.id);
+        if (!result.ok) {
+          state.lobby.error = result.error;
+          state.lobby.busy = false;
+          render();
+          return;
+        }
+
+        enterRoom(cleanCode);
+        showToast(
+          result.rejoined
+            ? `歡迎回來！已恢復你在房間 ${cleanCode} 的旅伴席位`
+            : `已加入房間 ${cleanCode}（目前 ${result.room.members.length}/${maxMembers} 人）`
+        );
+      } catch (err) {
+        console.error(err);
+        state.lobby.error = '加入房間時發生錯誤，請稍後再試。';
+      } finally {
+        state.lobby.busy = false;
+        render();
+      }
+    }
+
+    function enterRoom(code) {
+      const cleanCode = normalizeCode(code);
+      if (state.unsubscribeRoom) {
+        state.unsubscribeRoom();
+        state.unsubscribeRoom = null;
+      }
+
+      state.currentRoomCode = cleanCode;
+      state.activeDayIndex = 0;
+
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', cleanCode);
+        window.history.replaceState({}, '', url.toString());
+      } catch (_) {
+        // 忽略網址列限制
+      }
+
+      state.unsubscribeRoom = syncEngine.subscribeRoom(cleanCode, async (updatedRoom) => {
+        if (!updatedRoom) return;
+        const maxMembers = clampMaxMembers(updatedRoom.maxMembers);
+        const memberExists = (updatedRoom.members || []).some((m) => m.id === state.currentUser.id);
+        if (!memberExists && state.currentUser.name && (updatedRoom.members || []).length < maxMembers) {
+          const res = await attachUserToRoom(updatedRoom, state.currentUser.name, state.currentUser.id);
+          if (res.ok) {
+            state.room = res.room;
+            render();
+            return;
+          }
+        }
+
+        state.room = updatedRoom;
+        if (state.activeDayIndex >= state.room.days.length) {
+          state.activeDayIndex = Math.max(0, state.room.days.length - 1);
+        }
+        render();
+      });
+    }
+
+    async function leaveRoom() {
+      if (!state.room) return;
+      const room = state.room;
+      const remainingMembers = (room.members || []).filter((m) => m.id !== state.currentUser.id);
+
+      if (remainingMembers.length > 0) {
+        const reindexed = remainingMembers.map((m, idx) => ({
+          ...m,
+          seatIndex: idx,
+          role: idx === 0 ? 'host' : 'member',
+        }));
+        await syncEngine.saveRoom({ ...room, members: reindexed });
+      }
+
+      if (state.unsubscribeRoom) {
+        state.unsubscribeRoom();
+        state.unsubscribeRoom = null;
+      }
+
+      state.currentRoomCode = null;
+      state.room = null;
+      state.lobby.joinCode = '';
+      state.lobby.error = '';
+
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('room');
+        window.history.replaceState({}, '', url.toString());
+      } catch (_) {
+        // 忽略
+      }
+
+      render();
+      showToast('已離開房間，席位已釋出。');
+    }
+
+    async function switchActiveMemberName(newName) {
+      if (!state.room) return;
+      const trimmed = (newName || '').trim();
+      if (!trimmed) return;
+
+      const members = [...(state.room.members || [])];
+      const idx = members.findIndex((m) => m.id === state.currentUser.id);
+      if (idx !== -1) {
+        members[idx] = { ...members[idx], name: trimmed };
+        state.currentUser.name = trimmed;
+        saveSessionUser();
+        await syncEngine.saveRoom({ ...state.room, members });
+        showToast(`已更新你的旅伴暱稱為「${trimmed}」`);
+      }
+    }
+
+    async function handleChangeMaxMembers(newMax) {
+      if (!state.room) return;
+      const clamped = clampMaxMembers(newMax);
+      const currentCount = (state.room.members || []).length;
+      if (clamped < currentCount) {
+        showToast(`目前房內已有 ${currentCount} 位旅伴，上限不可低於目前人數`);
+        render();
+        return;
+      }
+      await syncEngine.saveRoom({ ...state.room, maxMembers: clamped });
+      showToast(`已將房間人數上限調整為 ${clamped} 人`);
+    }
+
+    function getActiveDay() {
+      if (!state.room || !Array.isArray(state.room.days) || state.room.days.length === 0) {
+        return null;
+      }
+      const safeIdx = Math.min(Math.max(0, state.activeDayIndex), state.room.days.length - 1);
+      return state.room.days[safeIdx];
+    }
+
+    /**
+     * 「不趕不急節奏檢查」：
+     * 檢查同一天行程數（>3）、相鄰行程間隔（< minGapMinutes，預設 45 分鐘）與單日時間跨度（> 9 小時）。
+     * 只提供溫和提醒卡片，絕不強硬阻擋使用者排程。
+     */
+    function evaluateDayPace(day, roomGapMin = 45) {
+      const items = Array.isArray(day?.items) ? day.items : [];
+      const thresholdGap = Number(roomGapMin) || 45;
+      const count = items.length;
+
+      let shortGapCount = 0;
+      let overlapCount = 0;
+      let minObservedGap = null;
+
+      for (let i = 0; i < items.length - 1; i++) {
+        const curEnd = parseTimeToMinutes(items[i].endTime);
+        const nextStart = parseTimeToMinutes(items[i + 1].startTime);
+        const gap = nextStart - curEnd;
+        if (minObservedGap === null || gap < minObservedGap) {
+          minObservedGap = gap;
+        }
+        if (gap < 0) {
+          overlapCount++;
+        } else if (gap < thresholdGap) {
+          shortGapCount++;
+        }
+      }
+
+      let spanMinutes = 0;
+      if (count > 0) {
+        const firstStart = parseTimeToMinutes(items[0].startTime);
+        let lastEnd = parseTimeToMinutes(items[items.length - 1].endTime);
+        if (lastEnd < firstStart) lastEnd += 24 * 60;
+        spanMinutes = Math.max(0, lastEnd - firstStart);
+      }
+
+      const warnings = [];
+      if (count > 3) {
+        warnings.push(`今天安排了 ${count} 個行程（慢旅建議 2～3 個，留出喘息空間）。`);
+      }
+      if (overlapCount > 0) {
+        warnings.push(`有 ${overlapCount} 組相鄰行程時間重疊，建議錯開一點時間更從容。`);
+      }
+      if (shortGapCount > 0) {
+        warnings.push(
+          `有 ${shortGapCount} 組相鄰行程間隔少於 ${thresholdGap} 分鐘（目前最短間隔 ${minObservedGap} 分鐘），可多留移動與喝茶時間。`
+        );
+      }
+      if (spanMinutes > 540) {
+        warnings.push(`今天從開始到結束跨度約 ${formatMinutesDuration(spanMinutes)}，留意體力與早點休息。`);
+      }
+
+      let status = 'relaxed';
+      let badgeText = '節奏從容・留白充足';
+      if (count === 0) {
+        status = 'empty';
+        badgeText = '整天留白中';
+      } else if (warnings.length > 0) {
+        status = 'gentle-nudge';
+        badgeText = '慢旅溫和提醒・可多留白';
+      } else if (count === 3) {
+        status = 'steady';
+        badgeText = '穩健慢步調';
+      }
+
+      return {
+        count,
+        spanMinutes,
+        warnings,
+        status,
+        badgeText,
+      };
+    }
+
+    async function handleToggleSlowPaceMode() {
+      if (!state.room) return;
+      const nextVal = !state.room.slowPaceMode;
+      await syncEngine.saveRoom({ ...state.room, slowPaceMode: nextVal });
+      showToast(nextVal ? '已開啟「不趕不急節奏檢查」' : '已暫停「不趕不急節奏檢查」');
+    }
+
+    async function handleChangeGapMinutes(newVal) {
+      if (!state.room) return;
+      const val = Math.min(180, Math.max(15, Number(newVal) || 45));
+      await syncEngine.saveRoom({ ...state.room, minGapMinutes: val });
+    }
+
+    async function handleUpdateTripTitle(newTitle) {
+      if (!state.room) return;
+      await syncEngine.saveRoom({ ...state.room, tripTitle: newTitle });
+    }
+
+    async function handleUpdateDayMeta(field, value) {
+      if (!state.room) return;
+      const days = state.room.days.map((d, idx) =>
+        idx === state.activeDayIndex ? { ...d, [field]: value } : d
+      );
+      await syncEngine.saveRoom({ ...state.room, days });
+    }
+
+    async function handleAddDay() {
+      if (!state.room) return;
+      const nextNum = state.room.days.length + 1;
+      const newDay = {
+        id: `day-${nextNum}-${Date.now().toString(36)}`,
+        label: `Day ${nextNum}`,
+        title: `第 ${nextNum} 天・自由慢遊`,
+        dateHint: '每天建議 2～3 個核心行程，相鄰留白 45 分鐘以上',
+        items: [],
+      };
+      const days = [...state.room.days, newDay];
+      state.activeDayIndex = days.length - 1;
+      await syncEngine.saveRoom({ ...state.room, days });
+      showToast(`已新增 ${newDay.label}`);
+    }
+
+    async function handleRemoveActiveDay() {
+      if (!state.room || state.room.days.length <= 1) {
+        showToast('至少需要保留 1 天行程喔！');
+        return;
+      }
+      const days = state.room.days.filter((_, idx) => idx !== state.activeDayIndex);
+      state.activeDayIndex = Math.max(0, state.activeDayIndex - 1);
+      await syncEngine.saveRoom({ ...state.room, days });
+      showToast('已移除該天行程');
+    }
+
+    async function handleSaveItineraryItem(e) {
+      e.preventDefault();
+      if (!state.room) return;
+
+      const place = (state.editor.place || '').trim();
+      if (!place) {
+        showToast('請先輸入地點名稱或慢旅時段標題喔！');
+        return;
+      }
+
+      const day = getActiveDay();
+      if (!day) return;
+
+      const actorName = state.currentUser.name || '旅伴';
+      const startTime = state.editor.startTime || '10:00';
+      let endTime = state.editor.endTime || '12:00';
+      if (parseTimeToMinutes(endTime) <= parseTimeToMinutes(startTime)) {
+        endTime = formatMinutesToHHMM(parseTimeToMinutes(startTime) + 90);
+      }
+
+      const existingItem = state.editor.editingItemId
+        ? day.items.find((it) => it.id === state.editor.editingItemId)
+        : null;
+
+      const itemPayload = {
+        id: existingItem?.id || `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        startTime,
+        endTime,
+        place,
+        transport: state.editor.transport || 'walk',
+        note: (state.editor.note || '').trim(),
+        isLeisureBuffer: Boolean(state.editor.isLeisureBuffer),
+        createdBy: existingItem?.createdBy || actorName,
+        updatedBy: actorName,
+      };
+
+      const nextItems = existingItem
+        ? day.items.map((it) => (it.id === existingItem.id ? itemPayload : it))
+        : [...day.items, itemPayload];
+
+      nextItems.sort((a, b) => parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime));
+
+      const days = state.room.days.map((d, idx) =>
+        idx === state.activeDayIndex ? { ...d, items: nextItems } : d
+      );
+
+      state.editor.editingItemId = null;
+      state.editor.place = '';
+      state.editor.note = '';
+      state.editor.isLeisureBuffer = false;
+
+      await syncEngine.saveRoom({ ...state.room, days });
+      showToast(
+        existingItem
+          ? `已由 ${actorName} 更新行程「${place}」`
+          : `已由 ${actorName} 新增行程「${place}」`
+      );
+    }
+
+    /**
+     * 一鍵插入「留白時段／喝咖啡放空」
+     * 自動接續在當日最後一段行程之後（留出預設間隔），若當日尚無行程則排在 14:30–16:00。
+     */
+    async function handleQuickInsertLeisure() {
+      if (!state.room) return;
+      const day = getActiveDay();
+      if (!day) return;
+
+      const actorName = state.currentUser.name || '旅伴';
+      const items = Array.isArray(day.items) ? [...day.items] : [];
+      const gap = Number(state.room.minGapMinutes) || 45;
+
+      let startMins = 14 * 60 + 30;
+      if (items.length > 0) {
+        const lastEnd = parseTimeToMinutes(items[items.length - 1].endTime);
+        startMins = lastEnd + gap;
+      }
+      const endMins = startMins + 90;
+
+      const leisureItem = {
+        id: `leisure-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        startTime: formatMinutesToHHMM(startMins),
+        endTime: formatMinutesToHHMM(endMins),
+        place: '留白時段／喝咖啡放空',
+        transport: 'walk',
+        note: '不趕路、不排清單，點杯喜歡的飲品坐下來吹風、聊天或發呆一下。',
+        isLeisureBuffer: true,
+        createdBy: actorName,
+        updatedBy: actorName,
+      };
+
+      const nextItems = [...items, leisureItem].sort(
+        (a, b) => parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime)
+      );
+
+      const days = state.room.days.map((d, idx) =>
+        idx === state.activeDayIndex ? { ...d, items: nextItems } : d
+      );
+
+      await syncEngine.saveRoom({ ...state.room, days });
+      showToast(`已插入「留白時段／喝咖啡放空」（${leisureItem.startTime}–${leisureItem.endTime}）`);
+    }
+
+    function startEditItem(item) {
+      state.editor.editingItemId = item.id;
+      state.editor.startTime = item.startTime || '10:00';
+      state.editor.endTime = item.endTime || '12:00';
+      state.editor.place = item.place || '';
+      state.editor.transport = item.transport || 'walk';
+      state.editor.note = item.note || '';
+      state.editor.isLeisureBuffer = Boolean(item.isLeisureBuffer);
+      render();
+      const formEl = document.getElementById('itinerary-form-card');
+      if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function cancelEditItem() {
+      state.editor.editingItemId = null;
+      state.editor.place = '';
+      state.editor.note = '';
+      state.editor.isLeisureBuffer = false;
+      render();
+    }
+
+    async function handleDeleteItem(itemId) {
+      if (!state.room) return;
+      const day = getActiveDay();
+      if (!day) return;
+
+      const nextItems = day.items.filter((it) => it.id !== itemId);
+      const days = state.room.days.map((d, idx) =>
+        idx === state.activeDayIndex ? { ...d, items: nextItems } : d
+      );
+
+      if (state.editor.editingItemId === itemId) {
+        cancelEditItem();
+      }
+
+      await syncEngine.saveRoom({ ...state.room, days });
+      showToast('已移除該段行程，讓節奏更舒展');
+    }
+
+    async function handleLoadSampleTrip() {
+      if (!state.room) return;
+      state.activeDayIndex = 0;
+      cancelEditItem();
+      await syncEngine.saveRoom({
+        ...state.room,
+        tripTitle: '山海慢旅・不趕不急共編',
+        slowPaceMode: true,
+        minGapMinutes: 45,
+        days: createDefaultDays(),
+      });
+      showToast('已重置為示範慢旅行程');
+    }
+
+    function handleExportJson() {
+      if (!state.room) return;
+      try {
+        const exportPayload = {
+          exportedAt: new Date().toISOString(),
+          roomCode: state.room.code,
+          tripTitle: state.room.tripTitle,
+          maxMembers: clampMaxMembers(state.room.maxMembers),
+          minGapMinutes: state.room.minGapMinutes || 45,
+          slowPaceMode: Boolean(state.room.slowPaceMode),
+          days: state.room.days || [],
+        };
+        const jsonStr = JSON.stringify(exportPayload, null, 2);
+        const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `slow-travel-${state.room.code}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`已匯出 JSON 行程備份（slow-travel-${state.room.code}.json）`);
+      } catch (err) {
+        console.error(err);
+        showToast('匯出 JSON 時發生問題');
+      }
+    }
+
+    function triggerImportJson() {
+      const input = document.getElementById('json-import-input');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    }
+
+    async function handleImportJsonFile(event) {
+      const file = event?.target?.files?.[0];
+      if (!file || !state.room) return;
+
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!parsed || !Array.isArray(parsed.days)) {
+          showToast('JSON 格式不符，需包含 days 行程陣列');
+          return;
+        }
+
+        const sanitizedDays = parsed.days.map((d, dIdx) => ({
+          id: d.id || `day-${dIdx + 1}-${Date.now().toString(36)}`,
+          label: d.label || `Day ${dIdx + 1}`,
+          title: d.title || `第 ${dIdx + 1} 天・慢旅行程`,
+          dateHint: d.dateHint || '',
+          items: Array.isArray(d.items)
+            ? d.items.map((it, iIdx) => ({
+                id: it.id || `imp-${dIdx}-${iIdx}-${Date.now().toString(36)}`,
+                startTime: it.startTime || '10:00',
+                endTime: it.endTime || '11:30',
+                place: it.place || '未命名慢旅地點',
+                transport: it.transport || 'walk',
+                note: it.note || '',
+                isLeisureBuffer: Boolean(it.isLeisureBuffer),
+                createdBy: it.createdBy || state.currentUser.name || '旅伴',
+                updatedBy: state.currentUser.name || '旅伴',
+              }))
+            : [],
+        }));
+
+        state.activeDayIndex = 0;
+        cancelEditItem();
+        await syncEngine.saveRoom({
+          ...state.room,
+          tripTitle: parsed.tripTitle || state.room.tripTitle,
+          minGapMinutes: Number(parsed.minGapMinutes) || state.room.minGapMinutes || 45,
+          slowPaceMode: parsed.slowPaceMode !== undefined ? Boolean(parsed.slowPaceMode) : true,
+          days: sanitizedDays,
+        });
+        showToast('已成功匯入 JSON 行程並同步給房內旅伴');
+      } catch (err) {
+        console.error(err);
+        showToast('無法解析 JSON 檔案，請確認內容是否完整');
+      }
+    }
+
+    function copyRoomCode() {
+      if (!state.room?.code) return;
+      const code = state.room.code;
+      try {
+        const tempInput = document.createElement('input');
+        tempInput.value = code;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        showToast(`已複製房間代碼 ${code}`);
+      } catch (_) {
+        showToast(`房間代碼為 ${code}`);
+      }
+    }
+
+    // =========================================================================
+    // 7. 介面渲染（大廳模式 / 四人共編行程規劃室）
+    // =========================================================================
+    function renderTopBar() {
+      const inRoom = Boolean(state.room);
+      return `
+        <header class="sticky top-0 z-30 border-b border-oat/90 bg-linen/95 backdrop-blur">
+          <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+            <div class="flex items-center gap-3">
+              <div class="flex h-10 w-10 items-center justify-center rounded-2xl bg-moss text-xl text-white shadow-sm">
+                🌿
+              </div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h1 class="text-lg font-bold tracking-tight text-ink sm:text-xl">
+                    慢旅行四人共編行程規劃器
+                  </h1>
+                  <span class="inline-flex items-center gap-1.5 rounded-full bg-mossLight px-2.5 py-0.5 text-xs font-medium text-moss">
+                    <span class="h-1.5 w-1.5 rounded-full bg-moss"></span>
+                    ${escapeHtml(syncEngine.modeLabel)}
+                  </span>
+                </div>
+                <p class="text-xs text-muted">
+                  不趕行程、留出喘息空間、自由選擇交通工具，四人輸入代碼一起慢慢排
+                </p>
+              </div>
+            </div>
+
+            ${
+              inRoom
+                ? `
+              <div class="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onclick="window.__app.copyCode()"
+                  class="inline-flex items-center gap-2 rounded-xl border border-oat bg-sand px-3.5 py-2 text-sm font-semibold text-ink transition hover:bg-oat/80 active:scale-[0.99]"
+                  title="點擊複製 6 碼房間代碼"
+                >
+                  <span class="text-xs text-muted">代碼</span>
+                  <span class="code-input font-bold text-moss">${escapeHtml(state.room.code)}</span>
+                  <span class="text-xs">📋</span>
+                </button>
+                <button
+                  type="button"
+                  onclick="window.__app.leaveRoom()"
+                  class="inline-flex items-center gap-1.5 rounded-xl border border-oat bg-white px-3.5 py-2 text-sm font-medium text-muted transition hover:border-terracotta/50 hover:text-terracotta"
+                >
+                  <span>離開房間</span>
+                </button>
+              </div>
+            `
+                : ''
+            }
+          </div>
+        </header>
+      `;
+    }
+
+    function renderLobby() {
+      const { createName, createTripTitle, createMaxMembers, createGapMin, joinCode, joinName, error, busy } =
+        state.lobby;
+      const maxMemVal = clampMaxMembers(createMaxMembers);
+
+      return `
+        <main class="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-4 py-8 sm:px-6">
+          <section class="mb-8 rounded-3xl border border-oat bg-sand/70 p-6 sm:p-8">
+            <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+              <div class="max-w-2xl space-y-2">
+                <span class="inline-block rounded-full bg-terracottaLight px-3 py-1 text-xs font-semibold text-terracotta">
+                  多人房間代碼共編・不趕不急留白步調
+                </span>
+                <h2 class="text-2xl font-bold text-ink sm:text-3xl">
+                  把旅行還給風景與彼此，多人一起慢慢排行程
+                </h2>
+                <p class="text-sm leading-relaxed text-muted sm:text-base">
+                  建立房間取得 6 碼邀請代碼（預設上限 6 人，可調整 2～10 人），或輸入朋友分享的代碼加入。可設定開始與結束時間、挑選交通工具、一鍵插入留白時段，並匯出／匯入 JSON 備份。
+                </p>
+              </div>
+              <div class="grid grid-cols-3 gap-2.5 shrink-0 text-center">
+                <div class="rounded-2xl border border-oat bg-linen p-3">
+                  <div class="text-lg font-bold text-moss">2～10 人</div>
+                  <div class="text-[11px] text-muted">預設 6 人席位</div>
+                </div>
+                <div class="rounded-2xl border border-oat bg-linen p-3">
+                  <div class="text-lg font-bold text-terracotta">留白檢查</div>
+                  <div class="text-[11px] text-muted">不趕場溫和提醒</div>
+                </div>
+                <div class="rounded-2xl border border-oat bg-linen p-3">
+                  <div class="text-lg font-bold text-ink">6 種</div>
+                  <div class="text-[11px] text-muted">交通節奏選擇</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          ${
+            error
+              ? `
+            <div class="mb-6 flex items-start gap-3 rounded-2xl border border-terracotta/50 bg-terracottaLight p-4 text-sm text-ink" role="alert">
+              <span class="text-lg leading-none">🍃</span>
+              <div class="flex-1">
+                <div class="font-semibold text-terracotta">無法進入房間</div>
+                <div class="mt-0.5 text-ink/90">${escapeHtml(error)}</div>
+              </div>
+            </div>
+          `
+              : ''
+          }
+
+          <div class="grid gap-6 md:grid-cols-2">
+            <form
+              onsubmit="window.__app.createRoom(event)"
+              class="flex flex-col justify-between rounded-3xl border border-oat bg-white p-6 shadow-sm sm:p-7"
+            >
+              <div class="space-y-4">
+                <div class="flex items-center justify-between">
+                  <span class="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-mossLight text-lg">
+                    ✨
+                  </span>
+                  <span class="rounded-full bg-sand px-3 py-1 text-xs font-medium text-muted">
+                    自動產生 6 碼代碼
+                  </span>
+                </div>
+                <div>
+                  <h3 class="text-xl font-bold text-ink">建立新的慢旅房間</h3>
+                  <p class="mt-1 text-sm text-muted">
+                    產生好輸入的 6 碼大寫英數代碼（排除 0/O/1/I/L），可自訂人數上限與建議間隔。
+                  </p>
+                </div>
+
+                <div class="space-y-3 pt-1">
+                  <div>
+                    <label class="mb-1.5 block text-xs font-semibold text-ink">你的旅伴暱稱</label>
+                    <input
+                      type="text"
+                      maxlength="16"
+                      required
+                      placeholder="例如：阿晴、小宇、Mina"
+                      value="${escapeHtml(createName)}"
+                      oninput="window.__app.setLobbyField('createName', this.value)"
+                      class="w-full rounded-2xl border border-oat bg-linen px-4 py-3 text-sm text-ink placeholder:text-muted/60 focus:border-moss focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label class="mb-1.5 block text-xs font-semibold text-ink">旅程名稱</label>
+                    <input
+                      type="text"
+                      maxlength="40"
+                      placeholder="例如：山海慢旅・不趕不急共編"
+                      value="${escapeHtml(createTripTitle)}"
+                      oninput="window.__app.setLobbyField('createTripTitle', this.value)"
+                      class="w-full rounded-2xl border border-oat bg-linen px-4 py-3 text-sm text-ink placeholder:text-muted/60 focus:border-moss focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="mb-1.5 block text-xs font-semibold text-ink">房間人數上限</label>
+                      <select
+                        onchange="window.__app.setLobbyField('createMaxMembers', Number(this.value))"
+                        class="w-full rounded-2xl border border-oat bg-linen px-3.5 py-2.5 text-sm font-semibold text-ink focus:border-moss focus:bg-white focus:outline-none"
+                      >
+                        ${Array.from({ length: MAX_ALLOWED_MEMBERS - MIN_ALLOWED_MEMBERS + 1 }, (_, i) => {
+                          const num = MIN_ALLOWED_MEMBERS + i;
+                          return `<option value="${num}" ${maxMemVal === num ? 'selected' : ''}>${num} 人${num === DEFAULT_MAX_MEMBERS ? '（預設）' : ''}</option>`;
+                        }).join('')}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label class="mb-1.5 block text-xs font-semibold text-ink">建議留白間隔</label>
+                      <select
+                        onchange="window.__app.setLobbyField('createGapMin', Number(this.value))"
+                        class="w-full rounded-2xl border border-oat bg-linen px-3.5 py-2.5 text-sm font-semibold text-ink focus:border-moss focus:bg-white focus:outline-none"
+                      >
+                        ${[30, 45, 60, 90]
+                          .map(
+                            (m) =>
+                              `<option value="${m}" ${Number(createGapMin) === m ? 'selected' : ''}>${m} 分鐘${m === 45 ? '（預設）' : ''}</option>`
+                          )
+                          .join('')}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                ${busy ? 'disabled' : ''}
+                class="mt-6 w-full rounded-2xl bg-moss px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-moss/90 active:scale-[0.99] disabled:opacity-50"
+              >
+                ${busy ? '建立房間中...' : '建立房間並取得代碼'}
+              </button>
+            </form>
+
+            <form
+              onsubmit="window.__app.joinRoom(event)"
+              class="flex flex-col justify-between rounded-3xl border border-oat bg-white p-6 shadow-sm sm:p-7"
+            >
+              <div class="space-y-4">
+                <div class="flex items-center justify-between">
+                  <span class="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-terracottaLight text-lg">
+                    🔑
+                  </span>
+                  <span class="rounded-full bg-sand px-3 py-1 text-xs font-medium text-muted">
+                    輸入代碼立即進入
+                  </span>
+                </div>
+                <div>
+                  <h3 class="text-xl font-bold text-ink">輸入代碼加入現有房間</h3>
+                  <p class="mt-1 text-sm text-muted">
+                    輸入 6 碼房間代碼與你的暱稱即可進入；若已達該房間人數上限將提示席位已滿。
+                  </p>
+                </div>
+
+                <div class="space-y-3 pt-1">
+                  <div>
+                    <label class="mb-1.5 block text-xs font-semibold text-ink">6 碼房間代碼</label>
+                    <input
+                      type="text"
+                      maxlength="6"
+                      required
+                      placeholder="例如 K8M3P9"
+                      value="${escapeHtml(joinCode)}"
+                      oninput="window.__app.setJoinCode(this.value)"
+                      class="code-input w-full rounded-2xl border border-oat bg-linen px-4 py-3 text-center text-lg font-bold uppercase text-ink placeholder:text-muted/50 placeholder:tracking-normal focus:border-terracotta focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label class="mb-1.5 block text-xs font-semibold text-ink">你的旅伴暱稱</label>
+                    <input
+                      type="text"
+                      maxlength="16"
+                      required
+                      placeholder="輸入你的名字或暱稱"
+                      value="${escapeHtml(joinName)}"
+                      oninput="window.__app.setLobbyField('joinName', this.value)"
+                      class="w-full rounded-2xl border border-oat bg-linen px-4 py-3 text-sm text-ink placeholder:text-muted/60 focus:border-terracotta focus:bg-white focus:outline-none"
+                    />
+                    <p class="mt-1.5 text-[11px] text-muted">
+                      若你先前以相同暱稱進入該房間並重新整理，系統會幫你恢復原本的席位。
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                ${busy ? 'disabled' : ''}
+                class="mt-6 w-full rounded-2xl bg-terracotta px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-terracotta/90 active:scale-[0.99] disabled:opacity-50"
+              >
+                ${busy ? '驗證代碼中...' : '輸入代碼進入房間'}
+              </button>
+            </form>
+          </div>
+        </main>
+      `;
+    }
+
+    function renderSeatsPanel(room) {
+      const members = Array.isArray(room.members) ? room.members : [];
+      const maxMembers = clampMaxMembers(room.maxMembers);
+
+      const seatsHtml = Array.from({ length: maxMembers }, (_, idx) => {
+        const member = members[idx];
+        const theme = MEMBER_THEMES[idx % MEMBER_THEMES.length];
+
+        if (!member) {
+          return `
+            <div class="flex flex-col justify-between rounded-2xl border border-dashed border-oat bg-linen/70 p-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-muted">席位 ${idx + 1}</span>
+                <span class="rounded-full bg-sand px-2 py-0.5 text-[10px] text-muted">空缺</span>
+              </div>
+              <div class="my-1.5 text-xs font-medium text-muted/80">等待輸入代碼加入</div>
+              <div class="text-[10px] text-muted/70">代碼：${escapeHtml(room.code)}</div>
+            </div>
+          `;
+        }
+
+        const isMe = member.id === state.currentUser.id;
+        return `
+          <div class="flex flex-col justify-between rounded-2xl border ${theme.ring} p-3 transition">
+            <div class="flex items-center justify-between gap-1.5">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${theme.badge}" title="色票：${theme.label}">
+                  ${escapeHtml(member.name.slice(0, 1))}
+                </span>
+                <span class="truncate text-sm font-bold text-ink">${escapeHtml(member.name)}</span>
+              </div>
+              ${
+                isMe
+                  ? `<span class="shrink-0 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-bold text-ink shadow-2xs">你</span>`
+                  : member.role === 'host'
+                  ? `<span class="shrink-0 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-semibold text-muted">發起人</span>`
+                  : `<span class="inline-flex items-center gap-1 text-[10px] text-muted"><span class="h-1.5 w-1.5 rounded-full ${theme.dot}"></span>已加入</span>`
+              }
+            </div>
+            <div class="mt-2 flex items-center justify-between text-[11px] text-muted">
+              <span>席位 ${idx + 1} / ${maxMembers}</span>
+              <span>${theme.label}標記</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <section class="rounded-3xl border border-oat bg-white p-5 shadow-sm sm:p-6">
+          <div class="mb-4 flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+            <div>
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <h2 class="text-base font-bold text-ink sm:text-lg">共編旅伴席位</h2>
+                <span class="rounded-full bg-mossLight px-3 py-0.5 text-xs font-bold text-moss">
+                  ${members.length} / ${maxMembers} 人已加入
+                </span>
+                ${
+                  members.length >= maxMembers
+                    ? `<span class="rounded-full bg-terracottaLight px-2.5 py-0.5 text-xs font-semibold text-terracotta">席位已滿</span>`
+                    : `<span class="text-xs text-muted">還可再加入 ${maxMembers - members.length} 位</span>`
+                }
+              </div>
+              <p class="mt-0.5 text-xs text-muted">
+                分享房間代碼 <strong class="code-input text-ink">${escapeHtml(room.code)}</strong> 給旅伴輸入進入，每位旅伴都有專屬色票與編輯紀錄。
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-xs text-muted shrink-0">上限：</label>
+              <select
+                onchange="window.__app.changeMaxMembers(this.value)"
+                class="rounded-xl border border-oat bg-linen px-2.5 py-1.5 text-xs font-bold text-ink focus:border-moss focus:bg-white focus:outline-none"
+              >
+                ${Array.from({ length: MAX_ALLOWED_MEMBERS - MIN_ALLOWED_MEMBERS + 1 }, (_, i) => {
+                  const num = MIN_ALLOWED_MEMBERS + i;
+                  return `<option value="${num}" ${maxMembers === num ? 'selected' : ''}>${num} 人</option>`;
+                }).join('')}
+              </select>
+
+              <label class="text-xs text-muted shrink-0">我的暱稱：</label>
+              <input
+                type="text"
+                maxlength="16"
+                value="${escapeHtml(state.currentUser.name)}"
+                onchange="window.__app.renameMe(this.value)"
+                class="w-28 rounded-xl border border-oat bg-linen px-3 py-1.5 text-xs font-semibold text-ink focus:border-moss focus:bg-white focus:outline-none sm:w-32"
+              />
+              <button
+                type="button"
+                onclick="window.__app.copyCode()"
+                class="rounded-xl bg-sand px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-oat"
+              >
+                複製代碼
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+            ${seatsHtml}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderPaceBanner(room, day, pace) {
+      if (!room.slowPaceMode) {
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-oat bg-sand/70 px-4 py-3 text-xs text-muted">
+            <span>「不趕不急節奏檢查」目前為暫停狀態，隨時可重新開啟留意留白。</span>
+            <button
+              type="button"
+              onclick="window.__app.toggleSlowPace()"
+              class="rounded-xl bg-moss px-3 py-1.5 font-semibold text-white transition hover:bg-moss/90"
+            >
+              開啟節奏檢查
+            </button>
+          </div>
+        `;
+      }
+
+      const styleMap = {
+        empty: {
+          box: 'border-oat bg-sand/75 text-ink',
+          pill: 'bg-white text-muted',
+          icon: '🍃',
+        },
+        relaxed: {
+          box: 'border-moss/35 bg-mossLight/75 text-ink',
+          pill: 'bg-moss text-white',
+          icon: '🌿',
+        },
+        steady: {
+          box: 'border-[#5B7B8C]/35 bg-[#EAF1F5]/80 text-ink',
+          pill: 'bg-[#5B7B8C] text-white',
+          icon: '☕',
+        },
+        'gentle-nudge': {
+          box: 'border-terracotta/45 bg-terracottaLight/85 text-ink',
+          pill: 'bg-terracotta text-white',
+          icon: '🕊️',
+        },
+      };
+
+      const s = styleMap[pace.status] || styleMap.relaxed;
+
+      return `
+        <div class="rounded-2xl border ${s.box} p-4 transition">
+          <div class="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+            <div class="flex items-start gap-3">
+              <span class="text-xl leading-none mt-0.5">${s.icon}</span>
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="rounded-full px-2.5 py-0.5 text-xs font-bold ${s.pill}">
+                    ${escapeHtml(pace.badgeText)}
+                  </span>
+                  <span class="text-xs font-semibold text-ink">
+                    ${escapeHtml(day?.label || '')}・${pace.count} 個項目${
+                      pace.count > 0 ? `・時間跨度 ${formatMinutesDuration(pace.spanMinutes)}` : ''
+                    }
+                  </span>
+                </div>
+
+                ${
+                  pace.warnings.length > 0
+                    ? `
+                  <ul class="space-y-1 text-xs leading-relaxed text-ink/90 sm:text-sm">
+                    ${pace.warnings.map((w) => `<li>・${escapeHtml(w)}</li>`).join('')}
+                  </ul>
+                  <p class="text-[11px] text-muted">
+                    （溫和提醒僅供參考，你仍可依旅伴喜好自由安排）
+                  </p>
+                `
+                    : `
+                  <p class="text-xs leading-relaxed text-ink/85 sm:text-sm">
+                    ${
+                      pace.count === 0
+                        ? '今天完全留白，可先挑 2～3 個想去的地方，或按「留白時段／喝咖啡放空」加入舒心時光。'
+                        : '行程數量與間隔都很從容，有足夠時間慢慢走、看風景與喝杯咖啡。'
+                    }
+                  </p>
+                `
+                }
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onclick="window.__app.toggleSlowPace()"
+              class="rounded-xl border border-oat bg-white/90 px-3 py-1.5 text-xs font-medium text-muted transition hover:text-ink shrink-0 self-end sm:self-start"
+            >
+              節奏檢查：開
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTimeline(room, day) {
+      const items = Array.isArray(day?.items) ? day.items : [];
+      const minGap = Number(room.minGapMinutes) || 45;
+
+      if (items.length === 0) {
+        return `
+          <div class="rounded-3xl border border-dashed border-oat bg-white/80 p-10 text-center">
+            <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-sand text-2xl">
+              🌤️
+            </div>
+            <h4 class="text-base font-bold text-ink">${escapeHtml(day?.label || '這一天')} 還是柔軟的留白</h4>
+            <p class="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted sm:text-sm">
+              慢旅行不趕場。可以在左側新增行程，或直接點選「留白時段／喝咖啡放空」先留出一段舒心時光。
+            </p>
+          </div>
+        `;
+      }
+
+      const nodesHtml = [];
+
+      items.forEach((item, index) => {
+        const transportMeta = getTransportMeta(item.transport);
+        const spanMins = calcItemSpanMinutes(item.startTime, item.endTime);
+        const isEditingThis = state.editor.editingItemId === item.id;
+        const isLeisure = Boolean(item.isLeisureBuffer);
+
+        nodesHtml.push(`
+          <div class="relative rounded-3xl border ${
+            isEditingThis
+              ? 'border-moss ring-2 ring-moss/20 bg-white'
+              : isLeisure
+              ? 'border-moss/40 bg-mossLight/45'
+              : 'border-oat bg-white'
+          } p-5 shadow-sm transition">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="rounded-xl bg-sand px-2.5 py-1 text-xs font-bold text-ink tabular-nums">
+                    ${escapeHtml(item.startTime || '10:00')} – ${escapeHtml(item.endTime || '11:30')}
+                  </span>
+                  <span class="rounded-full bg-linen px-2.5 py-0.5 text-xs font-semibold text-muted">
+                    時長 ${formatMinutesDuration(spanMins)}
+                  </span>
+                  ${
+                    isLeisure
+                      ? `<span class="rounded-full bg-moss px-2.5 py-0.5 text-xs font-bold text-white">☕ 留白放空</span>`
+                      : ''
+                  }
+                </div>
+
+                <h4 class="text-lg font-bold text-ink">
+                  ${escapeHtml(item.place)}
+                </h4>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onclick="window.__app.editItem('${escapeHtml(item.id)}')"
+                  class="rounded-xl border border-oat bg-linen px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-sand"
+                >
+                  編輯
+                </button>
+                <button
+                  type="button"
+                  onclick="window.__app.deleteItem('${escapeHtml(item.id)}')"
+                  class="rounded-xl border border-oat bg-white px-3 py-1.5 text-xs font-medium text-muted transition hover:border-terracotta/50 hover:text-terracotta"
+                >
+                  刪除
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-3.5 rounded-2xl bg-linen/90 p-3 border border-oat/70">
+              <div class="flex items-center gap-2 text-xs font-bold text-ink">
+                <span class="text-base">${transportMeta.icon}</span>
+                <span>交通工具：${escapeHtml(transportMeta.label)}</span>
+              </div>
+              <p class="mt-1 text-xs leading-relaxed text-muted">
+                ${escapeHtml(transportMeta.paceNote)}
+              </p>
+            </div>
+
+            ${
+              item.note
+                ? `
+              <p class="mt-3 text-sm leading-relaxed text-ink/90">
+                <span class="mr-1.5 text-xs font-semibold text-terracotta">慢旅備註／留白提醒：</span>
+                ${escapeHtml(item.note)}
+              </p>
+            `
+                : ''
+            }
+
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+              <span>第 ${index + 1} 段</span>
+              <span>
+                建立：<strong>${escapeHtml(item.createdBy || '旅伴')}</strong>
+                ${
+                  item.updatedBy && item.updatedBy !== item.createdBy
+                    ? `・更新：<strong>${escapeHtml(item.updatedBy)}</strong>`
+                    : ''
+                }
+              </span>
+            </div>
+          </div>
+        `);
+
+        if (index < items.length - 1) {
+          const nextItem = items[index + 1];
+          const curEndMins = parseTimeToMinutes(item.endTime);
+          const nextStartMins = parseTimeToMinutes(nextItem.startTime);
+          const gapMins = nextStartMins - curEndMins;
+          const isShortGap = room.slowPaceMode && gapMins < minGap;
+
+          nodesHtml.push(`
+            <div class="flex items-center gap-3 px-4 py-1">
+              <div class="h-6 w-0.5 ${isShortGap ? 'bg-terracotta' : 'bg-moss/40'} rounded-full ml-3"></div>
+              <div class="flex flex-1 flex-wrap items-center justify-between gap-2 rounded-2xl border ${
+                isShortGap ? 'border-terracotta/40 bg-terracottaLight/70' : 'border-dashed border-oat bg-sand/60'
+              } px-3.5 py-2 text-xs">
+                <span class="font-semibold ${isShortGap ? 'text-terracotta' : 'text-moss'}">
+                  ${isShortGap ? '🕊️ 間隔偏短・建議留白' : '🌿 銜接留白時段'}
+                </span>
+                <span class="text-muted">
+                  ${
+                    gapMins >= 0
+                      ? `相隔 ${gapMins} 分鐘（建議 ≥ ${minGap} 分鐘）`
+                      : `時間重疊 ${Math.abs(gapMins)} 分鐘`
+                  }
+                </span>
+              </div>
+            </div>
+          `);
+        }
+      });
+
+      return `<div class="space-y-2">${nodesHtml.join('')}</div>`;
+    }
+
+    function renderItineraryForm(room) {
+      const { startTime, endTime, place, transport, note, isLeisureBuffer, editingItemId } = state.editor;
+      const isEditing = Boolean(editingItemId);
+
+      const transportCards = TRANSPORT_OPTIONS.map((opt) => {
+        const selected = transport === opt.id;
+        return `
+          <button
+            type="button"
+            onclick="window.__app.setEditorField('transport', '${opt.id}')"
+            class="flex items-center gap-2 rounded-2xl border px-3 py-2 text-left text-xs transition ${
+              selected
+                ? 'border-moss bg-mossLight font-bold text-ink ring-1 ring-moss/30'
+                : 'border-oat bg-linen text-muted hover:bg-sand hover:text-ink'
+            }"
+          >
+            <span class="text-base shrink-0">${opt.icon}</span>
+            <span class="leading-tight">${escapeHtml(opt.label)}</span>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <form
+          id="itinerary-form-card"
+          onsubmit="window.__app.saveItem(event)"
+          class="rounded-3xl border border-oat bg-white p-5 shadow-sm sm:p-6 space-y-4"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-ink sm:text-lg">
+                ${isEditing ? '編輯這段慢旅行程' : '新增慢旅行程或留白'}
+              </h3>
+              <p class="text-xs text-muted">
+                填寫開始與結束時間、地點、交通工具與慢旅備註，房內旅伴即時同步。
+              </p>
+            </div>
+            ${
+              isEditing
+                ? `
+              <button
+                type="button"
+                onclick="window.__app.cancelEdit()"
+                class="rounded-xl border border-oat bg-linen px-3 py-1.5 text-xs font-medium text-muted hover:text-ink"
+              >
+                取消編輯
+              </button>
+            `
+                : `
+              <button
+                type="button"
+                onclick="window.__app.quickInsertLeisure()"
+                class="rounded-xl border border-moss/40 bg-mossLight px-3 py-1.5 text-xs font-bold text-moss transition hover:bg-moss hover:text-white"
+              >
+                ☕ 留白時段／喝咖啡放空
+              </button>
+            `
+            }
+          </div>
+
+          <div class="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold text-ink">開始時間</label>
+              <input
+                type="time"
+                required
+                value="${escapeHtml(startTime)}"
+                oninput="window.__app.setEditorField('startTime', this.value)"
+                class="w-full rounded-2xl border border-oat bg-linen px-3.5 py-2.5 text-sm text-ink focus:border-moss focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold text-ink">結束時間</label>
+              <input
+                type="time"
+                required
+                value="${escapeHtml(endTime)}"
+                oninput="window.__app.setEditorField('endTime', this.value)"
+                class="w-full rounded-2xl border border-oat bg-linen px-3.5 py-2.5 text-sm text-ink focus:border-moss focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold text-ink">地點名稱或慢旅時段</label>
+            <input
+              type="text"
+              maxlength="60"
+              required
+              placeholder="例如：海邊書店喝咖啡、山城老街散步、留白放空"
+              value="${escapeHtml(place)}"
+              oninput="window.__app.setEditorField('place', this.value)"
+              class="w-full rounded-2xl border border-oat bg-linen px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:border-moss focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold text-ink">交通工具</label>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              ${transportCards}
+            </div>
+          </div>
+
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold text-ink">慢旅備註／留白提醒（選填）</label>
+            <textarea
+              rows="2"
+              maxlength="240"
+              placeholder="寫下想留白的理由、想吃的點心或給旅伴的慢步調提醒..."
+              oninput="window.__app.setEditorField('note', this.value)"
+              class="w-full rounded-2xl border border-oat bg-linen px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:border-moss focus:bg-white focus:outline-none"
+            >${escapeHtml(note)}</textarea>
+          </div>
+
+          <label class="flex items-center gap-2.5 rounded-2xl bg-linen/80 px-3.5 py-2.5 text-xs text-ink cursor-pointer">
+            <input
+              type="checkbox"
+              ${isLeisureBuffer ? 'checked' : ''}
+              onchange="window.__app.setEditorField('isLeisureBuffer', this.checked)"
+              class="h-4 w-4 rounded accent-moss"
+            />
+            <span>標示為「留白／放空時段」（鼓勵不趕行程、自在休息）</span>
+          </label>
+
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <span class="text-xs text-muted">
+              建議相鄰間隔：${Number(room.minGapMinutes) || 45} 分鐘
+            </span>
+            <button
+              type="submit"
+              class="rounded-2xl bg-moss px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-moss/90 active:scale-[0.99]"
+            >
+              ${isEditing ? '儲存修改' : '＋ 加入這段行程'}
+            </button>
+          </div>
+        </form>
+      `;
+    }
+
+    function renderRoomWorkspace() {
+      const room = state.room;
+      const days = Array.isArray(room.days) ? room.days : [];
+      const activeDay = getActiveDay();
+      const pace = evaluateDayPace(activeDay, room.minGapMinutes);
+
+      const dayTabsHtml = days
+        .map((d, idx) => {
+          const active = idx === state.activeDayIndex;
+          const dayCount = Array.isArray(d.items) ? d.items.length : 0;
+          return `
+            <button
+              type="button"
+              onclick="window.__app.selectDay(${idx})"
+              class="flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition shrink-0 ${
+                active
+                  ? 'bg-moss text-white shadow-xs'
+                  : 'border border-oat bg-white text-ink hover:bg-sand'
+              }"
+            >
+              <span>${escapeHtml(d.label)}</span>
+              <span class="rounded-full px-2 py-0.5 text-[11px] ${
+                active ? 'bg-white/20 text-white' : 'bg-sand text-muted'
+              }">${dayCount} 點</span>
+            </button>
+          `;
+        })
+        .join('');
+
+      return `
+        <main class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
+          <input
+            id="json-import-input"
+            type="file"
+            accept="application/json,.json"
+            class="hidden"
+            onchange="window.__app.onImportJsonFile(event)"
+          />
+
+          ${renderSeatsPanel(room)}
+
+          <section class="rounded-3xl border border-oat bg-white p-5 shadow-sm sm:p-6">
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div class="flex-1 space-y-1">
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  共編旅程名稱
+                </label>
+                <input
+                  type="text"
+                  maxlength="50"
+                  value="${escapeHtml(room.tripTitle || '')}"
+                  onchange="window.__app.updateTripTitle(this.value)"
+                  class="w-full max-w-xl rounded-2xl border border-transparent bg-linen/70 px-3 py-1.5 text-xl font-bold text-ink transition hover:border-oat focus:border-moss focus:bg-white focus:outline-none sm:text-2xl"
+                />
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-1.5 rounded-2xl border border-oat bg-linen px-3 py-2 text-xs">
+                  <span class="text-muted">留白門檻</span>
+                  <select
+                    onchange="window.__app.changeGapMinutes(this.value)"
+                    class="bg-transparent font-bold text-ink focus:outline-none"
+                  >
+                    ${[30, 45, 60, 90]
+                      .map(
+                        (m) =>
+                          `<option value="${m}" ${Number(room.minGapMinutes) === m ? 'selected' : ''}>${m} 分鐘</option>`
+                      )
+                      .join('')}
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  onclick="window.__app.exportJson()"
+                  class="rounded-2xl border border-oat bg-linen px-3 py-2 text-xs font-semibold text-ink transition hover:bg-sand"
+                >
+                  匯出 JSON
+                </button>
+
+                <button
+                  type="button"
+                  onclick="window.__app.importJson()"
+                  class="rounded-2xl border border-oat bg-linen px-3 py-2 text-xs font-semibold text-ink transition hover:bg-sand"
+                >
+                  匯入 JSON
+                </button>
+
+                <button
+                  type="button"
+                  onclick="window.__app.loadSample()"
+                  class="rounded-2xl border border-oat bg-sand px-3 py-2 text-xs font-semibold text-ink transition hover:bg-oat"
+                >
+                  重置範例行程
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-5 flex items-center gap-2 overflow-x-auto pb-1">
+              ${dayTabsHtml}
+              <button
+                type="button"
+                onclick="window.__app.addDay()"
+                class="inline-flex items-center gap-1 rounded-2xl border border-dashed border-moss/60 bg-mossLight/50 px-3.5 py-2.5 text-xs font-bold text-moss transition hover:bg-mossLight shrink-0"
+              >
+                <span>＋ 新增一天</span>
+              </button>
+            </div>
+          </section>
+
+          ${
+            activeDay
+              ? `
+            <div class="grid gap-6 lg:grid-cols-12 items-start">
+              <div class="lg:col-span-5 space-y-4">
+                ${renderItineraryForm(room)}
+              </div>
+
+              <div class="lg:col-span-7 space-y-4">
+                <div class="rounded-3xl border border-oat bg-white p-5 shadow-sm space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+                      <span class="rounded-xl bg-sand px-3 py-1 text-xs font-bold text-moss">
+                        ${escapeHtml(activeDay.label)}
+                      </span>
+                      <input
+                        type="text"
+                        maxlength="40"
+                        value="${escapeHtml(activeDay.title || '')}"
+                        onchange="window.__app.updateDayMeta('title', this.value)"
+                        placeholder="輸入這天的慢旅主題"
+                        class="flex-1 rounded-xl border border-transparent bg-linen/70 px-2.5 py-1 text-base font-bold text-ink hover:border-oat focus:border-moss focus:bg-white focus:outline-none"
+                      />
+                    </div>
+
+                    ${
+                      room.days.length > 1
+                        ? `
+                      <button
+                        type="button"
+                        onclick="window.__app.removeDay()"
+                        class="rounded-xl px-2.5 py-1 text-xs text-muted transition hover:bg-terracottaLight hover:text-terracotta"
+                      >
+                        刪除這天
+                      </button>
+                    `
+                        : ''
+                    }
+                  </div>
+
+                  <input
+                    type="text"
+                    maxlength="60"
+                    value="${escapeHtml(activeDay.dateHint || '')}"
+                    onchange="window.__app.updateDayMeta('dateHint', this.value)"
+                    placeholder="日期或節奏備註（例如：第一天・不趕車的暖身日）"
+                    class="w-full rounded-xl border border-transparent bg-linen/50 px-2.5 py-1 text-xs text-muted hover:border-oat focus:border-moss focus:bg-white focus:outline-none"
+                  />
+
+                  ${renderPaceBanner(room, activeDay, pace)}
+                </div>
+
+                ${renderTimeline(room, activeDay)}
+              </div>
+            </div>
+          `
+              : ''
+          }
+        </main>
+      `;
+    }
+
+    function render() {
+      const root = document.getElementById('app');
+      if (!root) return;
+
+      if (!state.ready) {
+        root.innerHTML = `
+          <div class="flex min-h-screen items-center justify-center p-6">
+            <div class="rounded-3xl border border-oat bg-white px-6 py-5 text-sm font-medium text-muted shadow-sm">
+              正在準備慢旅行四人共編空間...
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      root.innerHTML = `
+        ${renderTopBar()}
+        ${state.room ? renderRoomWorkspace() : renderLobby()}
+        <footer class="mt-auto border-t border-oat/80 bg-sand/50 py-4 text-center text-xs text-muted">
+          慢旅行四人共編行程規劃器・留白比趕路更重要
+        </footer>
+        ${
+          state.toast
+            ? `
+          <div class="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl bg-ink px-4 py-3 text-xs font-semibold text-white shadow-lg">
+            ${escapeHtml(state.toast)}
+          </div>
+        `
+            : ''
+        }
+      `;
+    }
+
+    // =========================================================================
+    // 8. 全域事件橋接（供內聯事件安全呼叫）
+    // =========================================================================
+    window.__app = {
+      setLobbyField(field, value) {
+        state.lobby[field] = value;
+      },
+      setJoinCode(value) {
+        state.lobby.joinCode = normalizeCode(value);
+        render();
+      },
+      createRoom: handleCreateRoom,
+      joinRoom: handleJoinRoom,
+      leaveRoom,
+      copyCode: copyRoomCode,
+      renameMe: switchActiveMemberName,
+      changeMaxMembers: handleChangeMaxMembers,
+      toggleSlowPace: handleToggleSlowPaceMode,
+      changeGapMinutes: handleChangeGapMinutes,
+      updateTripTitle: handleUpdateTripTitle,
+      selectDay(idx) {
+        state.activeDayIndex = idx;
+        cancelEditItem();
+      },
+      addDay: handleAddDay,
+      removeDay: handleRemoveActiveDay,
+      updateDayMeta: handleUpdateDayMeta,
+      setEditorField(field, value) {
+        state.editor[field] = value;
+        if (field === 'transport' || field === 'isLeisureBuffer') {
+          render();
+        }
+      },
+      saveItem: handleSaveItineraryItem,
+      quickInsertLeisure: handleQuickInsertLeisure,
+      editItem(itemId) {
+        const day = getActiveDay();
+        const found = day?.items?.find((it) => it.id === itemId);
+        if (found) startEditItem(found);
+      },
+      cancelEdit: cancelEditItem,
+      deleteItem: handleDeleteItem,
+      loadSample: handleLoadSampleTrip,
+      exportJson: handleExportJson,
+      importJson: triggerImportJson,
+      onImportJsonFile: handleImportJsonFile,
+    };
+
+    (async function boot() {
+      loadOrCreateSessionUser();
+      await syncEngine.init();
+      state.ready = true;
+
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const queryCode = normalizeCode(params.get('room') || '');
+        if (queryCode.length === 6) {
+          const existingRoom = await syncEngine.getRoom(queryCode);
+          if (existingRoom) {
+            const maxMembers = clampMaxMembers(existingRoom.maxMembers);
+            const exists = (existingRoom.members || []).some((m) => m.id === state.currentUser.id);
+            if (exists || existingRoom.members.length < maxMembers) {
+              const nameToUse = state.currentUser.name || `旅伴 ${existingRoom.members.length + 1}`;
+              await attachUserToRoom(existingRoom, nameToUse, state.currentUser.id);
+              enterRoom(queryCode);
+            }
+          }
+        }
+      } catch (_) {
+        // 忽略網址列讀取例外
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>
